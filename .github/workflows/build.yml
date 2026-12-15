@@ -1,0 +1,39 @@
+name: Build APK
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Install ImageMagick
+        run: sudo apt-get install -y imagemagick
+      - name: Make launcher icons from the original image
+        run: |
+          ICON=$(ls *.png *.PNG 2>/dev/null | head -n1)
+          if [ -z "$ICON" ]; then echo "No PNG image found at repo root"; exit 1; fi
+          echo "Using $ICON"
+          for s in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+            d=${s%%:*}; px=${s##*:}
+            mkdir -p app/src/main/res/mipmap-$d
+            convert "$ICON" -resize ${px}x${px} app/src/main/res/mipmap-$d/ic_launcher.png
+          done
+      - name: Restore signing key
+        run: base64 -d signing/spear.keystore.b64 > app/spear.keystore
+      - name: Download Three.js
+        run: curl -fL -o app/src/main/assets/three.min.js https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js
+      - name: Build debug APK
+        run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SpearfishingTunisia-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
